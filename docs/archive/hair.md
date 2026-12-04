@@ -51,6 +51,8 @@ Según el propio proyecto y la decisión del usuario:
   guías+hijas, recursos por frame; y el modelo previo se veía como bloques opacos.
 - **La cabeza anatómica de CHIMERA ya se ve mejor sin pelo.** La decisión final: **archivar**.
 
+Comentario: Prácticamente imposible de modelar, parches sin cabello arriba. Una imagen muy bizarra, la verdad. Totalmente pochisimo, así que estoy investigando todos los 149 forks que hay actualmente 04 dec 2026 para encontrar el cabello perfecto.
+
 ## Decisión
 
 Se **archiva**: no se renderiza, no se puede elegir, se quita `layers.hair`, `HairLayer`,
