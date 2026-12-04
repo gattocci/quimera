@@ -25,6 +25,7 @@ import { useStore } from "@chimera/ui/store.ts";
 import type { Character, PostureHint } from "./scene.ts";
 import { POSTURE_PRESETS, listeningPose, lerpPose, clonePose } from "./poses.ts";
 import type { Pose } from "@chimera/rig/pose.ts";
+import { createKuzmaHair, type HairLockLayer } from "./layers/hairSunaNoOshiroLayer.ts";
 
 /** Todos los estilos de cabeza disponibles en CHIMERA (`HEAD_LOOKS`); no se filtra ninguno. */
 export type HeadLookName = "classic" | "vocal" | "skinned" | "outside";
@@ -52,6 +53,8 @@ interface PerformerInstance {
   model: any;
   head: any;
   view: any;
+  /** Pelo INTEGRADO `SunaNoOshiro kuzma` (`renderHairLock`, `THREE.Line`, Quimera-side, no CHIMERA edit). */
+  hair: HairLockLayer;
   skinned: Float32Array;
   currentPose: Pose;
   targetPose: Pose;
@@ -207,6 +210,10 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
         view.group.visible = false;
         view.showBones = false;
 
+        // PELO INTEGRADO `SunaNoOshiro kuzma` (renderHairLock, THREE.Line) en el grupo skull-fixed
+        // de CHIMERA `Anatomy3D.headGroup`. No se edita `chimera/`. No tapa cara/labios. Por defecto ON.
+        const hair = createKuzmaHair(head.head.headGroup, model, { color: "#6ad8ff", opacity: 0.92 });
+
         // Position on stage
         const defaultX = isDual ? (i === 0 ? -48 : 48) : 0;
         const posX = ch.stageX ?? defaultX;
@@ -230,6 +237,7 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
           model,
           head,
           view,
+          hair,
           skinned,
           currentPose: clonePose(initialPose),
           targetPose: clonePose(initialPose),
@@ -360,6 +368,7 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
       unsubTele();
       ro.disconnect();
       for (const p of performers) {
+        p.hair.dispose();
         p.head.dispose();
         p.view.dispose();
         p.model.dispose?.();
