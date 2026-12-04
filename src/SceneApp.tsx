@@ -8,9 +8,11 @@ import { RigScene, HEAD_LOOK_NAMES, type HeadLookName, type RigSceneHandle } fro
 import { ScenePlayer } from "./ScenePlayer.ts";
 import {
   DIALOGUE_SCENE,
+  HAIR_STYLES,
   SOLILOQUY_SCENE,
   validateScene,
   type Character,
+  type HairStyle,
   type PostureHint,
   type Scene,
   type SceneBeat,
@@ -642,6 +644,18 @@ export function SceneApp() {
                             value={ch.color ?? "#4fb6f2"}
                             onChange={(e) => updateCharacter(ch.id, { color: e.target.value })}
                           />
+                        </label>
+
+                        <label className="quimera-field">
+                          Pelo
+                          <select
+                            value={ch.hair ?? "none"}
+                            onChange={(e) => updateCharacter(ch.id, { hair: e.target.value as HairStyle })}
+                          >
+                            {HAIR_STYLES.map((h) => (
+                              <option key={h} value={h}>{h === "none" ? "ninguno" : h}</option>
+                            ))}
+                          </select>
                         </label>
                       </div>
 

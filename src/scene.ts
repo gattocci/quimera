@@ -4,11 +4,13 @@
  * Capabilities:
  * - Full character customization (voice body, base pitch f0, dialect, accent color, stageX).
  *   NOTA: `body` aquí es el preset de VOZ / rig de CHIMERA ("male" | "female" | "child"), NO un
- *   estilo visual. `bodyStyle`, `layers.outfit` y `layers.hair` fueron ARCHIVADOS (ver
+ *   estilo visual. `bodyStyle` y `layers` (ropa) fueron ARCHIVADOS (ver
  *   `archive/` + `docs/archive/`): no se renderizan ni se pueden elegir. Solo se muestra la
  *   cabeza anatómica de CHIMERA; el estilo de cabeza se elige entre todos los `HEAD_LOOKS`
- *   disponibles (ver `RigScene`). Los JSON antiguos con `bodyStyle`/`stageBodyStyle`/`layers`
- *   se siguen leyendo: esos campos se ignoran, nunca se reactivan.
+ *   disponibles (ver `RigScene`). Pelo **opcional** por `Character.hair` (`HairStyle`, default
+ *   `none`, no obligatorio; `kuzma…ramil` `SunaNoOshiro`, ver `docs/rescued-hair/INTEGRATED.md`).
+ *   Los JSON antiguos con `bodyStyle`/`stageBodyStyle`/`layers` se siguen leyendo: esos campos
+ *   se ignoran, nunca se reactivan.
  * - Rich dialogue lines with posture/feeling hints and precise pause/beat timings.
  * - Global stage appearance: atmosphere "void" | "grid" | "spotlight".
  */
@@ -20,6 +22,24 @@ import type { BodyName } from "@chimera/wasm/../../src/worklet/protocol.ts";
 
 /** Preset de voz / rig de CHIMERA. NO es estilo visual. */
 export type BodyPreset = BodyName; // "male" | "female" | "child"
+
+/**
+ * Pelo por personaje (NO obligatorio; default `none`). Estilos `SunaNoOshiro` `kuzma…ramil`
+ * integrados como overlay `THREE.Line`, Quimera-side; **no se edita `chimera/`**. `layers`/ropa/
+ * `bodyStyle` siguen archivados. `none` = sin pelo. `HEAD_LOOKS` de cabeza aparte.
+ */
+export type HairStyle =
+  | "none"
+  | "kuzma"
+  | "kurgan"
+  | "zhenya"
+  | "katya"
+  | "amil"
+  | "ramil";
+
+export const HAIR_STYLES: readonly HairStyle[] = [
+  "none", "kuzma", "kurgan", "zhenya", "katya", "amil", "ramil",
+];
 
 /** Stage visual atmosphere / backdrop. */
 export type StageAtmosphere = "void" | "grid" | "spotlight";
@@ -41,6 +61,8 @@ export interface Character {
   color?: string;
   /** Position on stage X-axis in body cm (-80 to 80). */
   stageX?: number;
+  /** Pelo opcional por personaje. default `none`. `kuzma…ramil` `SunaNoOshiro`; sin pelo `none`. */
+  hair?: HairStyle;
 }
 
 /** Posture and emotion hints for performers. */
@@ -117,8 +139,8 @@ const BODY_PRESETS = ["male", "female", "child"] as const;
 /**
  * Validates untrusted parsed JSON data as a valid Scene.
  *
- * `bodyStyle`, `stageBodyStyle`, `layers` (ropa/pelo) fueron archivados: si aparecen en un JSON
- * antiguo se IGNORAN sin error; nunca se reactiva cuerpo ni ropa ni pelo. `body` sigue siendo
+ * `bodyStyle`, `stageBodyStyle`, `layers` (ropa) fueron archivados: si aparecen en un JSON
+ * antiguo se IGNORAN sin error; nunca se reactiva cuerpo ni ropa. Pelo por `hair`. `body` sigue siendo
  * el preset de VOZ de CHIMERA (male/female/child), no un estilo visual.
  */
 export function validateScene(data: unknown): Scene {
@@ -151,9 +173,13 @@ export function validateScene(data: unknown): Scene {
     if (!BODY_PRESETS.includes(c.body as (typeof BODY_PRESETS)[number])) {
       throw new Error(`Cuerpo inválido "${String(c.body)}" en personaje "${c.id}". Opciones: male, female, child.`);
     }
-    // NOTA: `bodyStyle`, `layers` (ropa/pelo) son legacy archivados: se IGNORAN y se quitan.
+    // NOTA: `bodyStyle`, `layers` (ropa) son legacy archivados: se IGNORAN y se quitan.
     delete c.bodyStyle;
     delete c.layers;
+    // `hair` por personaje es OPCIONAL: default `none`; `kuzma…ramil` `SunaNoOshiro`. No obligatorio.
+    if (c.hair !== undefined && !HAIR_STYLES.includes(c.hair)) {
+      throw new Error(`Pelo inválido "${String(c.hair)}" en personaje "${c.id}". Opciones: ${HAIR_STYLES.join(", ")}.`);
+    }
   }
 
   if (!Array.isArray(d.events)) {

@@ -25,7 +25,7 @@ import { useStore } from "@chimera/ui/store.ts";
 import type { Character, PostureHint } from "./scene.ts";
 import { POSTURE_PRESETS, listeningPose, lerpPose, clonePose } from "./poses.ts";
 import type { Pose } from "@chimera/rig/pose.ts";
-import { createKuzmaHair, type HairLockLayer } from "./layers/hairSunaNoOshiroLayer.ts";
+import { createHair, type HairLockLayer } from "./layers/hairSunaNoOshiroLayer.ts";
 
 /** Todos los estilos de cabeza disponibles en CHIMERA (`HEAD_LOOKS`); no se filtra ninguno. */
 export type HeadLookName = "classic" | "vocal" | "skinned" | "outside";
@@ -53,7 +53,7 @@ interface PerformerInstance {
   model: any;
   head: any;
   view: any;
-  /** Pelo INTEGRADO `SunaNoOshiro kuzma` (`renderHairLock`, `THREE.Line`, Quimera-side, no CHIMERA edit). */
+  /** Pelo OPCIONAL `SunaNoOshiro` (`renderHairLock`, `THREE.Line`, Quimera-side, no CHIMERA edit); `none`. */
   hair: HairLockLayer;
   skinned: Float32Array;
   currentPose: Pose;
@@ -95,7 +95,7 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
   const headLookRef = useRef(headLook);
   headLookRef.current = headLook;
 
-  // La escena solo se reconstruye si cambia algo estructural. (bodyStyle, ropa y pelo archivados.)
+  // La escena solo se reconstruye si cambia algo estructural. (bodyStyle/ropa archivados; pelo `hair`.)
   const sceneStructureKey = useMemo(
     () =>
       JSON.stringify(
@@ -103,6 +103,7 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
           id: c.id,
           body: c.body,
           stageX: c.stageX,
+          hair: c.hair ?? "none",
         }))
       ),
     [characters]
@@ -210,9 +211,10 @@ export const RigScene = forwardRef<RigSceneHandle, RigSceneProps>(function RigSc
         view.group.visible = false;
         view.showBones = false;
 
-        // PELO INTEGRADO `SunaNoOshiro kuzma` (renderHairLock, THREE.Line) en el grupo skull-fixed
-        // de CHIMERA `Anatomy3D.headGroup`. No se edita `chimera/`. No tapa cara/labios. Por defecto ON.
-        const hair = createKuzmaHair(head.head.headGroup, model, { color: "#6ad8ff", opacity: 0.92 });
+        // PELO OPCIONAL por personaje (`ch.hair`, default `none`): `SunaNoOshiro` estilos
+        // (`kuzma/kurgan/zhenya/katya/amil/ramil`) renderHairLock THREE.Line, skull-fixed, no
+        // tapa cara/labios. Quimera-side; no se edita `chimera/`. `none` = sin pelo.
+        const hair = createHair(head.head.headGroup, model, { style: ch.hair ?? "none", opacity: 0.92 });
 
         // Position on stage
         const defaultX = isDual ? (i === 0 ? -48 : 48) : 0;
