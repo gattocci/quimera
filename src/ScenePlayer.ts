@@ -4,7 +4,6 @@
  */
 import { PRESETS, defaultF0 } from "@chimera/ui/body.ts";
 import { speakText, speakingNow, stopSpeaking } from "@chimera/ui/speech.ts";
-import { DIALECT_PRESETS } from "@chimera/wasm/engine.ts";
 import { useStore } from "@chimera/ui/store.ts";
 import { isLine, isBeat, lineVoiceParams, getCharacter, type Scene, type PostureHint } from "./scene.ts";
 
@@ -56,7 +55,7 @@ export class ScenePlayer {
       state.setBody(body);
       state.setSource({ f0 });
 
-      const dialect = lang === "es" && dialectPreset ? DIALECT_PRESETS[dialectPreset] : undefined;
+      const dialect = lang === "es" && dialectPreset ? dialectPreset : undefined;
       const plan = await speakText(ev.text, { ipa: false, lang, dialect, body, rate: 1, f0 });
 
       if (plan && this.token === myToken) {

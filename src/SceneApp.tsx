@@ -4,17 +4,13 @@ import { speakText, speakingNow, stopSpeaking } from "@chimera/ui/speech.ts";
 import { useStore } from "@chimera/ui/store.ts";
 import { Chip } from "@chimera/ui/components/Screen.tsx";
 import type { Lang, DialectPreset } from "@chimera/wasm/engine.ts";
-import { DIALECT_PRESETS } from "@chimera/wasm/engine.ts";
-import { RigScene, type HeadLookName, type RigSceneHandle } from "./RigScene.tsx";
+import { RigScene, HEAD_LOOK_NAMES, type HeadLookName, type RigSceneHandle } from "./RigScene.tsx";
 import { ScenePlayer } from "./ScenePlayer.ts";
 import {
   DIALOGUE_SCENE,
   SOLILOQUY_SCENE,
   validateScene,
-  type BodyStyle,
   type Character,
-  type HairLayer,
-  type OutfitLayer,
   type PostureHint,
   type Scene,
   type SceneBeat,
@@ -23,59 +19,22 @@ import {
   type StageAtmosphere,
 } from "./scene.ts";
 import { POSTURE_LABELS } from "./poses.ts";
-import { seedFromId } from "./layers/common.ts";
-import {
-  OUTFIT_TUNING_RANGES,
-  getOutfitTuning,
-  resetOutfitTuning,
-  setOutfitTuning,
-  type OutfitTuningKey,
-} from "./layers/outfitTuning.ts";
-import {
-  HAIR_DEBUG_VIEWS,
-  HAIR_TUNING_RANGES,
-  getHairDebugView,
-  getHairTuning,
-  resetHairTuning,
-  setHairDebugView,
-  setHairTuning,
-  type HairDebugView,
-  type HairNumericKey,
-} from "./layers/hairTuning.ts";
 
 type AppMode = "scene" | "studio" | "free";
 
-/** Sliders del vidrio: mismo orden que el store y que los campos validados del JSON. */
-const CLOTH_SLIDERS: Array<{ key: OutfitTuningKey; label: string; step: number }> = [
-  { key: "fill", label: "Relleno", step: 0.01 },
-  { key: "edgeGain", label: "Borde", step: 0.05 },
-  { key: "lineAlpha", label: "Líneas", step: 0.01 },
-  { key: "backAlpha", label: "Revés", step: 0.01 },
-  { key: "offset", label: "Offset cm", step: 0.05 },
-];
-
-/** Sliders del pelo: mismo orden que los rangos validados en `layers.hair`. */
-const HAIR_SLIDERS: Array<{ key: HairNumericKey; label: string; step: number }> = [
-  { key: "density", label: "Densidad", step: 0.01 },
-  { key: "length", label: "Largo", step: 0.01 },
-  { key: "sweep", label: "Barrido", step: 0.01 },
-  { key: "strandAlpha", label: "Hebras", step: 0.01 },
-  { key: "contourAlpha", label: "Contorno", step: 0.01 },
-  { key: "bodyAlpha", label: "Masa", step: 0.01 },
-  { key: "sway", label: "Balanceo", step: 0.02 },
-  { key: "spread", label: "Separación cm", step: 0.05 },
-  { key: "clump", label: "Agrupamiento", step: 0.01 },
-  { key: "guideCount", label: "Guías", step: 1 },
-];
+/** Etiquetas de los estilos de cabeza; se exponen TODOS los `HEAD_LOOKS` de CHIMERA. */
+const HEAD_LOOK_LABELS: Record<HeadLookName, string> = {
+  classic: "Clásica",
+  skinned: "Piel",
+  vocal: "Vocal",
+  outside: "Exterior",
+};
 
 export function SceneApp() {
   const [mode, setMode] = useState<AppMode>("scene");
-  // Diagnóstico del pelo: no se guarda en el JSON, solo alterna qué trazos se dibujan.
-  const [hairDebug, setHairDebug] = useState<HairDebugView>(() => getHairDebugView());
 
   // ── Global Stage Appearance ──
   const [headLook, setHeadLook] = useState<HeadLookName>("vocal");
-  const [bodyStyle, setBodyStyle] = useState<BodyStyle>("vocal");
   const [atmosphere, setAtmosphere] = useState<StageAtmosphere>("void");
   const rigSceneRef = useRef<RigSceneHandle>(null);
 
@@ -123,11 +82,9 @@ export function SceneApp() {
     setJsonError(null);
     if (key === "dialogue") {
       setScene(DIALOGUE_SCENE);
-      if (DIALOGUE_SCENE.stageBodyStyle) setBodyStyle(DIALOGUE_SCENE.stageBodyStyle);
       if (DIALOGUE_SCENE.stageAtmosphere) setAtmosphere(DIALOGUE_SCENE.stageAtmosphere);
     } else if (key === "soliloquy") {
       setScene(SOLILOQUY_SCENE);
-      if (SOLILOQUY_SCENE.stageBodyStyle) setBodyStyle(SOLILOQUY_SCENE.stageBodyStyle);
       if (SOLILOQUY_SCENE.stageAtmosphere) setAtmosphere(SOLILOQUY_SCENE.stageAtmosphere);
     }
   };
@@ -142,7 +99,6 @@ export function SceneApp() {
         const raw = JSON.parse(event.target?.result as string);
         const valid = validateScene(raw);
         setScene(valid);
-        if (valid.stageBodyStyle) setBodyStyle(valid.stageBodyStyle);
         if (valid.stageAtmosphere) setAtmosphere(valid.stageAtmosphere);
         setScenePresetKey("custom");
         setJsonError(null);
@@ -158,7 +114,6 @@ export function SceneApp() {
   const handleExportJson = () => {
     const exportData: Scene = {
       ...scene,
-      stageBodyStyle: bodyStyle,
       stageAtmosphere: atmosphere,
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
@@ -200,7 +155,7 @@ export function SceneApp() {
       state.setSource({ f0: defaultF0(voice) });
       await state.start();
       if (!useStore.getState().started || freeRun.current !== token) return;
-      const dialect = freeLang === "es" ? DIALECT_PRESETS[freeDialect] : undefined;
+      const dialect = freeLang === "es" ? freeDialect : undefined;
       const plan = await speakText(freeText, {
         ipa: false,
         lang: freeLang,
@@ -230,92 +185,6 @@ export function SceneApp() {
     }));
   };
 
-  /** Activa/desactiva la ropa de un personaje o cambia su detalle, sin tocar las otras capas. */
-  const updateOutfit = (ch: Character, patch: Partial<OutfitLayer> | null) => {
-    const layers = { ...(ch.layers ?? {}) };
-    if (patch === null) {
-      delete layers.outfit;
-    } else {
-      layers.outfit = {
-        variant: "tee-pants",
-        seed: seedFromId(ch.id),
-        ...(layers.outfit ?? {}),
-        ...patch,
-      };
-    }
-    updateCharacter(ch.id, { layers });
-  };
-
-  /** Aplica un ajuste del vidrio en vivo (store ligero) y lo persiste en `layers.outfit`. */
-  const tuneOutfit = (ch: Character, key: OutfitTuningKey, value: number) => {
-    setOutfitTuning(ch.id, { [key]: value });
-    updateOutfit(ch, { [key]: value } as Partial<OutfitLayer>);
-  };
-
-  /** Vuelve a los defaults sembrados por la URL en DEV (o a las constantes en producción). */
-  const resetCloth = (ch: Character) => {
-    const d = resetOutfitTuning(ch.id);
-    updateOutfit(ch, {
-      fill: d.fill,
-      edgeGain: d.edgeGain,
-      lineAlpha: d.lineAlpha,
-      backAlpha: d.backAlpha,
-      offset: d.offset,
-    });
-  };
-
-  /** Activa/desactiva el pelo de un personaje o cambia su variante, sin tocar la ropa. */
-  const updateHair = (ch: Character, patch: Partial<HairLayer> | null) => {
-    const layers = { ...(ch.layers ?? {}) };
-    if (patch === null) {
-      delete layers.hair;
-    } else {
-      layers.hair = {
-        variant: "long",
-        seed: seedFromId(ch.id),
-        ...(layers.hair ?? {}),
-        ...patch,
-      };
-    }
-    updateCharacter(ch.id, { layers });
-  };
-
-  /** Ajuste numérico del pelo: store ligero para el frame y JSON para persistir. */
-  const tuneHair = (ch: Character, key: HairNumericKey, value: number) => {
-    setHairTuning(ch.id, { [key]: value });
-    updateHair(ch, { [key]: value } as Partial<HairLayer>);
-  };
-
-  const tuneHairColor = (ch: Character, value: string) => {
-    setHairTuning(ch.id, { color: value });
-    updateHair(ch, { color: value });
-  };
-
-  /** Vuelve al color y a los ajustes por defecto (sembrados desde la escena si los trae). */
-  const resetHairStyle = (ch: Character) => {
-    const d = resetHairTuning(ch.id);
-    updateHair(ch, {
-      density: d.density,
-      length: d.length,
-      sweep: d.sweep,
-      strandAlpha: d.strandAlpha,
-      contourAlpha: d.contourAlpha,
-      bodyAlpha: d.bodyAlpha,
-      sway: d.sway,
-      spread: d.spread,
-      clump: d.clump,
-      guideCount: d.guideCount,
-      color: d.color,
-    });
-  };
-
-  const cycleHairDebug = () => {
-    const i = HAIR_DEBUG_VIEWS.indexOf(hairDebug);
-    const next = HAIR_DEBUG_VIEWS[(i + 1) % HAIR_DEBUG_VIEWS.length];
-    setHairDebugView(next);
-    setHairDebug(next);
-  };
-
   const addCharacter = () => {
     const newId = `char-${Date.now().toString(36)}`;
     const newChar: Character = {
@@ -327,7 +196,6 @@ export function SceneApp() {
       f0: 200,
       color: "#50fa7b",
       stageX: 0,
-      bodyStyle,
     };
     setScene((prev) => ({
       ...prev,
@@ -435,32 +303,26 @@ export function SceneApp() {
 
         {/* Floating Scene Controls Toolbar */}
         <div className="quimera-stage-bar">
-          {/* Estética aprobada: la malla del cuerpo continua la de la cabeza en modo vocal.
-              "head-only" sigue en el esquema para escenas avanzadas; los estilos legacy
-              (anatomic/ethereal/mesh) se normalizan a "vocal" al importar. */}
-          <div className="quimera-tool-group">
-            <span className="quimera-bar-label">Cuerpo:</span>
-            <button
-              type="button"
-              className={`quimera-tool-btn${bodyStyle === "vocal" ? " is-active" : ""}`}
-              onClick={() => setBodyStyle("vocal")}
-              title="Silueta tenue, línea media y pocas curvas verticales en el azul de la cabeza; cortada en el cuello para dejar la cara limpia"
-            >
-              Vocal
-            </button>
-          </div>
+          {/* BODYSTYLE + ropa + pelo ARCHIVADOS: no se renderizan ni se pueden elegir. Solo cabeza. */}
 
-          {/* Head look: de las opciones de esta barra, "vocal" es la que articula los labios. */}
+          {/* Estilo de cabeza: TODOS los `HEAD_LOOKS` de CHIMERA; "vocal" articula los labios. */}
           <div className="quimera-tool-group">
             <span className="quimera-bar-label">Cabeza:</span>
-            <button
-              type="button"
-              className={`quimera-tool-btn${headLook === "vocal" ? " is-active" : ""}`}
-              onClick={() => setHeadLook("vocal")}
-              title="Anatomía de CHIMERA con los labios articulando la voz"
-            >
-              Vocal
-            </button>
+            {HEAD_LOOK_NAMES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`quimera-tool-btn${headLook === name ? " is-active" : ""}`}
+                onClick={() => setHeadLook(name)}
+                title={
+                  name === "vocal"
+                    ? "Anatomía de CHIMERA con los labios articulando la voz"
+                    : `Estilo de cabeza CHIMERA: ${name}`
+                }
+              >
+                {HEAD_LOOK_LABELS[name]}
+              </button>
+            ))}
           </div>
 
           {/* Atmosphere */}
@@ -515,7 +377,6 @@ export function SceneApp() {
             activePosture={activePosture}
             speaking={speaking}
             headLook={headLook}
-            bodyStyle={bodyStyle}
             className="quimera-rig-canvas"
           />
 
@@ -784,143 +645,6 @@ export function SceneApp() {
                         </label>
                       </div>
 
-                      <div className="quimera-char-card-row">
-                        <label className="quimera-field">
-                          Ropa
-                          <select
-                            value={ch.layers?.outfit ? "tee-pants" : "none"}
-                            onChange={(e) =>
-                              updateOutfit(
-                                ch,
-                                e.target.value === "none"
-                                  ? null
-                                  : {
-                                      variant: "tee-pants",
-                                      detail: ch.layers?.outfit?.detail ?? 0.5,
-                                      seed: ch.layers?.outfit?.seed ?? seedFromId(ch.id),
-                                    }
-                              )
-                            }
-                          >
-                            <option value="none">ninguna</option>
-                            <option value="tee-pants">remera + pantalón</option>
-                          </select>
-                        </label>
-                        {ch.layers?.outfit && (
-                          <>
-                            <label className="quimera-field">
-                              Detalle ({(ch.layers.outfit.detail ?? 0.5).toFixed(2)})
-                              <input
-                                type="range"
-                                min="0"
-                                max="1"
-                                step="0.05"
-                                value={ch.layers.outfit.detail ?? 0.5}
-                                onChange={(e) => updateOutfit(ch, { detail: Number(e.target.value) })}
-                              />
-                            </label>
-                            <details className="quimera-cloth-panel">
-                              <summary>Vidrio · ajustes</summary>
-                              <div className="quimera-cloth-grid">
-                                {CLOTH_SLIDERS.map(({ key, label, step }) => {
-                                  const { min, max } = OUTFIT_TUNING_RANGES[key];
-                                  const value = getOutfitTuning(ch.id)[key];
-                                  return (
-                                    <label className="quimera-field" key={key}>
-                                      {label} <output>{value.toFixed(2)}</output>
-                                      <input
-                                        type="range"
-                                        min={min}
-                                        max={max}
-                                        step={step}
-                                        value={value}
-                                        onChange={(e) => tuneOutfit(ch, key, Number(e.target.value))}
-                                      />
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                              <button
-                                type="button"
-                                className="quimera-btn-small"
-                                onClick={() => resetCloth(ch)}
-                              >
-                                Restablecer
-                              </button>
-                            </details>
-                          </>
-                        )}
-                      </div>
-
-                      <div className="quimera-char-card-row">
-                        <label className="quimera-field">
-                          Pelo
-                          <select
-                            value={!ch.layers?.hair ? "none" : ch.layers.hair.variant ?? "long"}
-                            onChange={(e) =>
-                              updateHair(
-                                ch,
-                                e.target.value === "none"
-                                  ? null
-                                  : { variant: e.target.value as "short" | "long" }
-                              )
-                            }
-                          >
-                            <option value="none">ninguno</option>
-                            <option value="short">corto</option>
-                            <option value="long">largo</option>
-                          </select>
-                        </label>
-                        {ch.layers?.hair && (
-                          <details className="quimera-cloth-panel">
-                            <summary>Pelo · ajustes</summary>
-                            <div className="quimera-cloth-grid">
-                              {HAIR_SLIDERS.map(({ key, label, step }) => {
-                                const { min, max } = HAIR_TUNING_RANGES[key];
-                                const value = getHairTuning(ch.id)[key];
-                                return (
-                                  <label className="quimera-field" key={key}>
-                                    {label} <output>{value.toFixed(2)}</output>
-                                    <input
-                                      type="range"
-                                      min={min}
-                                      max={max}
-                                      step={step}
-                                      value={value}
-                                      onChange={(e) => tuneHair(ch, key, Number(e.target.value))}
-                                    />
-                                  </label>
-                                );
-                              })}
-                              <label className="quimera-field quimera-field-color">
-                                Color
-                                <input
-                                  type="color"
-                                  value={getHairTuning(ch.id).color}
-                                  onChange={(e) => tuneHairColor(ch, e.target.value)}
-                                />
-                              </label>
-                            </div>
-                            <div className="quimera-char-card-row">
-                              <button
-                                type="button"
-                                className="quimera-btn-small"
-                                onClick={() => resetHairStyle(ch)}
-                              >
-                                Restablecer
-                              </button>
-                              <button
-                                type="button"
-                                className="quimera-btn-small"
-                                onClick={cycleHairDebug}
-                                title="Alterna entre todos los trazos, solo guías, solo hijas y solo contorno"
-                              >
-                                Diagnóstico: {hairDebug === "all" ? "todo" : hairDebug === "guides" ? "guías" : hairDebug === "daughters" ? "hijas" : "contorno"}
-                              </button>
-                            </div>
-                          </details>
-                        )}
-                      </div>
                     </div>
                   ))}
                 </div>
