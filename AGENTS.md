@@ -54,7 +54,7 @@ git -C chimera remote add upstream https://github.com/jamesondh/chimera-vocal-sy
 
 Si `upstream` ya existe, verifica su URL en vez de volver a añadirlo.
 
-El pin actual es `03bb1155ee99592f2bd1fbaf646c728e4f03b9e2`, head del PR #81 de upstream (`Spanish: add rule-based speech and singing front end`). Se eligió porque contiene el soporte de español (con dialectos seseo, rioplatense y castellano) y la integración del body rig que consume Quimera. No muevas el pin a `upstream/main` hasta comprobar que ese PR ya esté integrado en main y que la pronunciación y el body rig sigan funcionando.
+El pin actual es `332c3f7a2f680f43ab4441bfcad4bea504ca4a8f`, head del PR #81 de upstream (`Spanish: add rule-based speech and singing front end`, nueva build sobre `upstream/main` `bd269c5d13e9dd04c099eec5fff769ccc5f52c43`). Se eligió porque contiene el soporte de español (con dialectos seseo, rioplatense y castellano) y la integración del body rig que consume Quimera. PR #81 **no** está integrado en `upstream/main`. No muevas el pin a `upstream/main` hasta comprobar que ese PR ya esté integrado en main y que la pronunciación y el body rig sigan funcionando.
 
 1. Asegúrate de que el árbol de Quimera esté limpio (`git status --short --branch`). Si hay trabajo
    sin guardar, consérvalo antes de cambiar el pin.
